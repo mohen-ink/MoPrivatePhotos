@@ -71,8 +71,9 @@ fun CalculatorDecoyOverlay(
             if (justEvaluated || expression.isEmpty()) {
                 ""
             } else {
-                val hasOperator = expression.drop(1).any { CalculatorEvaluator.isOperator(it) || it == '%' }
-                if (!hasOperator) {
+                val showPreview = expression.contains('e') ||
+                    expression.drop(1).any { CalculatorEvaluator.isOperator(it) || it == '%' }
+                if (!showPreview) {
                     ""
                 } else {
                     when (val res = CalculatorEvaluator.evaluate(expression)) {
@@ -88,26 +89,36 @@ fun CalculatorDecoyOverlay(
         errorMessage = null
         if (justEvaluated) {
             historyLine = ""
-            expression = if (digit == "00") "0" else digit
+            expression = digit
             justEvaluated = false
             return
         }
         val currentSegment = expression.takeLastWhile { !CalculatorEvaluator.isOperator(it) }
         if (currentSegment == "0") {
-            expression = if (digit == "0" || digit == "00") {
+            expression = if (digit == "0") {
                 expression
             } else {
                 expression.dropLast(1) + digit
             }
             return
         }
-        if (currentSegment.isEmpty() && digit == "00") {
-            expression += "0"
+        if (currentSegment.endsWith("%") || currentSegment.endsWith("e")) {
+            expression += "×$digit"
             return
         }
-        if (currentSegment.endsWith("%")) return
         if (currentSegment.replace(".", "").length >= 15) return
         expression += digit
+    }
+
+    fun appendConstantE() {
+        errorMessage = null
+        if (justEvaluated) {
+            historyLine = ""
+            expression = "e"
+            justEvaluated = false
+            return
+        }
+        expression += "e"
     }
 
     fun appendDecimal() {
@@ -119,7 +130,11 @@ fun CalculatorDecoyOverlay(
             return
         }
         val currentSegment = expression.takeLastWhile { !CalculatorEvaluator.isOperator(it) }
-        if (currentSegment.contains('.') || currentSegment.endsWith("%")) return
+        if (currentSegment.endsWith("e") || currentSegment.endsWith("%")) {
+            expression += "×0."
+            return
+        }
+        if (currentSegment.contains('.')) return
         expression += if (currentSegment.isEmpty()) "0." else "."
     }
 
@@ -145,7 +160,7 @@ fun CalculatorDecoyOverlay(
         errorMessage = null
         if (expression.isEmpty()) return
         val last = expression.last()
-        if (last.isDigit()) {
+        if (last.isDigit() || last == 'e') {
             justEvaluated = false
             expression += "%"
         }
@@ -352,14 +367,14 @@ fun CalculatorDecoyOverlay(
                     CalcKeyButton("+", funcContainer, CalcAccentOrange, fontSizeSp = 28, onClick = { appendOperator('+') }, modifier = Modifier.weight(1f))
                 }
 
-                // 第 5 行：00 / 0 / . / =
+                // 第 5 行：e / 0 / . / =
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
                 ) {
-                    CalcKeyButton("00", numContainer, numContent, fontSizeSp = 22, onClick = { appendDigit("00") }, modifier = Modifier.weight(1f))
+                    CalcKeyButton("e", numContainer, numContent, onClick = ::appendConstantE, modifier = Modifier.weight(1f))
                     CalcKeyButton("0", numContainer, numContent, onClick = { appendDigit("0") }, modifier = Modifier.weight(1f))
                     CalcKeyButton(".", numContainer, numContent, fontSizeSp = 28, onClick = ::appendDecimal, modifier = Modifier.weight(1f))
                     CalcKeyButton("=", CalcAccentOrange, Color.White, fontSizeSp = 30, onClick = ::handleEquals, modifier = Modifier.weight(1f))

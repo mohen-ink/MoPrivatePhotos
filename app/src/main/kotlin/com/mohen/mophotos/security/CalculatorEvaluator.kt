@@ -6,6 +6,8 @@ import java.math.RoundingMode
 
 object CalculatorEvaluator {
 
+    private val EULER_E = BigDecimal("2.718281828459045")
+
     sealed interface EvalResult {
         data class Value(val formatted: String) : EvalResult
         data object DivideByZero : EvalResult
@@ -18,14 +20,29 @@ object CalculatorEvaluator {
      * 计算标准四则运算与百分号表达式（使用 BigDecimal 消除浮点误差，如 0.1 + 0.2 = 0.3）。
      */
     fun evaluate(rawExpr: String): EvalResult {
-        val cleaned = rawExpr
+        val stripped = rawExpr
             .replace(" ", "")
             .replace('−', '-')
             .replace('×', '*')
             .replace('÷', '/')
             .trimEnd('+', '-', '*', '/')
 
-        if (cleaned.isEmpty()) return EvalResult.Invalid
+        if (stripped.isEmpty()) return EvalResult.Invalid
+
+        // 支持常数 e 的隐式乘法（如 2e -> 2*e、ee -> e*e、e2 -> e*2）
+        val cleaned = buildString(stripped.length + 4) {
+            for (idx in stripped.indices) {
+                val c = stripped[idx]
+                if (idx > 0) {
+                    val prev = stripped[idx - 1]
+                    val needImplicitMul =
+                        (c == 'e' && (prev.isDigit() || prev == '.' || prev == '%' || prev == 'e')) ||
+                            ((c.isDigit() || c == '.') && (prev == 'e' || prev == '%'))
+                    if (needImplicitMul) append('*')
+                }
+                append(c)
+            }
+        }
 
         val values = ArrayDeque<BigDecimal>()
         val ops = ArrayDeque<Char>()
@@ -61,7 +78,20 @@ object CalculatorEvaluator {
         while (i < cleaned.length) {
             val ch = cleaned[i]
             val isUnarySign = (ch == '-' || ch == '+') && (i == 0 || isOperator(cleaned[i - 1]))
-            if (ch.isDigit() || ch == '.' || isUnarySign) {
+            if (ch == 'e' || (isUnarySign && i + 1 < cleaned.length && cleaned[i + 1] == 'e')) {
+                var num = EULER_E
+                if (isUnarySign) {
+                    if (ch == '-') num = num.negate()
+                    i += 2
+                } else {
+                    i += 1
+                }
+                while (i < cleaned.length && cleaned[i] == '%') {
+                    num = num.divide(BigDecimal(100), 12, RoundingMode.HALF_UP)
+                    i++
+                }
+                values.addLast(num)
+            } else if (ch.isDigit() || ch == '.' || isUnarySign) {
                 val start = i
                 if (isUnarySign) i++
                 var dotCount = 0

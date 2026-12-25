@@ -37,4 +37,20 @@ class CalculatorEvaluatorTest {
             CalculatorEvaluator.evaluate("99÷0")
         )
     }
+
+    @Test
+    fun supportsEulerConstantAndImplicitMultiplication() {
+        assertEquals(
+            CalculatorEvaluator.EvalResult.Value("2.71828182846"),
+            CalculatorEvaluator.evaluate("e")
+        )
+        assertEquals(
+            CalculatorEvaluator.EvalResult.Value("5.43656365692"),
+            CalculatorEvaluator.evaluate("2e")
+        )
+        assertEquals(
+            CalculatorEvaluator.EvalResult.Value("3.71828182846"),
+            CalculatorEvaluator.evaluate("1+e")
+        )
+    }
 }
