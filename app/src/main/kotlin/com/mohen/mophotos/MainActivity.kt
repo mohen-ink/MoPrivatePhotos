@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mohen.mophotos.security.VaultSecurityController
 import com.mohen.mophotos.ui.MainTab
@@ -108,7 +109,9 @@ class MainActivity : FragmentActivity() {
         setIntent(intent)
         extractSharedUrisFromIntent(intent).takeIf { it.isNotEmpty() }?.let { uris ->
             viewModel.enqueueSharedUris(uris)
-            viewModel.consumePendingSharedUrisIfUnlocked(securityController.isLocked.value)
+            viewModel.consumePendingSharedUrisIfUnlocked(
+                !securityController.isInitialized.value || securityController.isLocked.value
+            )
         }
     }
 
@@ -169,6 +172,7 @@ private fun MoPhotosRootApp(
     viewModel: VaultViewModel,
     securityController: VaultSecurityController
 ) {
+    val loadedSettings by viewModel.loadedSettingsState.collectAsStateWithLifecycle()
     val settings by viewModel.settingsState.collectAsStateWithLifecycle()
     val timelineMedia by viewModel.timelineMediaState.collectAsStateWithLifecycle()
     val allActiveMedia by viewModel.allActiveMediaState.collectAsStateWithLifecycle()
@@ -183,26 +187,30 @@ private fun MoPhotosRootApp(
     val selectedIds by viewModel.selectedIds.collectAsStateWithLifecycle()
     val overlayRoute by viewModel.overlayRoute.collectAsStateWithLifecycle()
 
+    val isSecurityInitialized by securityController.isInitialized.collectAsStateWithLifecycle()
     val isLocked by securityController.isLocked.collectAsStateWithLifecycle()
     val isInBackgroundShield by securityController.isInBackgroundShield.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
 
-    // 同步防截屏与生物识别锁设置
-    LaunchedEffect(settings.biometricLockEnabled, settings.preventScreenshot) {
+    // 等待 DataStore 真实设置加载完成后再同步防截屏与生物识别锁，避免默认 false 抢跑导致冷启动不触发锁
+    LaunchedEffect(loadedSettings?.biometricLockEnabled, loadedSettings?.preventScreenshot) {
+        val current = loadedSettings ?: return@LaunchedEffect
         securityController.syncSettings(
             activity = activity,
-            biometricLockEnabled = settings.biometricLockEnabled,
-            preventScreenshot = settings.preventScreenshot
+            biometricLockEnabled = current.biometricLockEnabled,
+            preventScreenshot = current.preventScreenshot
         )
-        if (securityController.isLocked.value) {
+        if (securityController.isLocked.value && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
             securityController.requestUnlock(activity)
         }
     }
 
-    // 解锁后立即消费任何待处理的外部应用分享直存请求
-    LaunchedEffect(isLocked) {
-        viewModel.consumePendingSharedUrisIfUnlocked(isLocked)
+    // 解锁且安全状态初始化完成后，立即消费待处理的外部应用分享直存请求
+    LaunchedEffect(isSecurityInitialized, isLocked) {
+        if (isSecurityInitialized) {
+            viewModel.consumePendingSharedUrisIfUnlocked(isLocked)
+        }
     }
 
     // 轻量消息提示（位于底部导航上方，不遮挡核心区域）
@@ -661,8 +669,8 @@ private fun MoPhotosRootApp(
             )
         }
 
-        // 最顶层：隐私防窥遮罩与系统生物识别解锁界面
-        if (isLocked || isInBackgroundShield) {
+        // 最顶层：隐私防窥遮罩与系统生物识别解锁界面（设置尚未加载完成时先显示遮罩防闪屏）
+        if (!isSecurityInitialized || isLocked || isInBackgroundShield) {
             PrivacyLockOverlay(
                 isLocked = isLocked,
                 onUnlockClick = { securityController.requestUnlock(activity) }

@@ -25,6 +25,9 @@ class VaultSecurityController {
         private const val SYSTEM_PICKER_MAX_EXEMPT_MS = 10 * 60_000L
     }
 
+    private val _isInitialized = MutableStateFlow(false)
+    val isInitialized: StateFlow<Boolean> = _isInitialized.asStateFlow()
+
     private val _isLocked = MutableStateFlow(false)
     val isLocked: StateFlow<Boolean> = _isLocked.asStateFlow()
 
@@ -60,6 +63,7 @@ class VaultSecurityController {
             initializedInitialLock = true
             if (biometricLockEnabled && canUseSystemCredential(activity)) {
                 _isLocked.value = true
+                _isInBackgroundShield.value = true
             }
         } else if (!biometricLockEnabled && previousEnabled) {
             _isLocked.value = false
@@ -76,6 +80,8 @@ class VaultSecurityController {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             activity.setRecentsScreenshotEnabled(!(biometricLockEnabled || preventScreenshot))
         }
+
+        _isInitialized.value = true
     }
 
     /**

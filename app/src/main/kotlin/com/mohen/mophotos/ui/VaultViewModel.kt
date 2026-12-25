@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -60,7 +61,11 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     val backupEngine = VaultBackupEngine(app, repository)
     val lanServer = LanTransferServer(app, repository, importExportEngine, backupEngine)
 
-    val settingsState: StateFlow<UserSettings> = preferences.settingsFlow
+    val loadedSettingsState: StateFlow<UserSettings?> = preferences.settingsFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val settingsState: StateFlow<UserSettings> = loadedSettingsState
+        .map { it ?: UserSettings() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, UserSettings())
 
     val timelineMediaState: StateFlow<List<MediaItemWithTags>> = repository.timelineMediaFlow
