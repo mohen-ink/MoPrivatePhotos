@@ -1,9 +1,46 @@
+import java.io.File
+import java.util.Properties
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
   alias(libs.plugins.ksp)
 }
+
+val rawAppVersion = rootProject.file("VERSION")
+  .takeIf { it.isFile }
+  ?.readText()
+  ?.trim()
+  ?.removePrefix("v")
+  ?.ifBlank { null }
+  ?: "1.0.0"
+
+val appVersionParts = rawAppVersion.split(".").map { it.toIntOrNull() ?: 0 }
+val computedAppVersionCode =
+  appVersionParts.getOrElse(0) { 0 } * 100_000 +
+    appVersionParts.getOrElse(1) { 0 } * 1_000 +
+    appVersionParts.getOrElse(2) { 0 }
+
+val keystorePropsFile = rootProject.file("keystore.properties")
+val keystoreProps = Properties().apply {
+  if (keystorePropsFile.isFile) {
+    keystorePropsFile.inputStream().use { load(it) }
+  }
+}
+
+val releaseStoreFilePath = keystoreProps.getProperty("storeFile")
+  ?: System.getenv("SIGNING_STORE_FILE")
+val releaseStorePassword = keystoreProps.getProperty("storePassword")
+  ?: System.getenv("SIGNING_STORE_PASSWORD")
+val releaseKeyAlias = keystoreProps.getProperty("keyAlias")
+  ?: System.getenv("SIGNING_KEY_ALIAS")
+val releaseKeyPassword = keystoreProps.getProperty("keyPassword")
+  ?: System.getenv("SIGNING_KEY_PASSWORD")
+val hasReleaseSigning = !releaseStoreFilePath.isNullOrBlank() &&
+  !releaseStorePassword.isNullOrBlank() &&
+  !releaseKeyAlias.isNullOrBlank() &&
+  !releaseKeyPassword.isNullOrBlank()
 
 android {
   namespace = "com.mohen.mophotos"
@@ -12,15 +49,32 @@ android {
     applicationId = "com.mohen.mophotos"
     minSdk = 29
     targetSdk = 35
-    versionCode = 1
-    versionName = "1.0.0"
+    versionCode = computedAppVersionCode.coerceAtLeast(1)
+    versionName = rawAppVersion
+    buildConfigField("String", "GITHUB_REPO", "\"mohen-ink/MoPrivatePhotos\"")
+  }
+
+  signingConfigs {
+    if (hasReleaseSigning) {
+      create("release") {
+        val candidate = File(releaseStoreFilePath!!)
+        storeFile = if (candidate.isAbsolute) candidate else rootProject.file(releaseStoreFilePath)
+        storePassword = releaseStorePassword
+        keyAlias = releaseKeyAlias
+        keyPassword = releaseKeyPassword
+      }
+    }
   }
 
   buildTypes {
     release {
       isMinifyEnabled = true
       isShrinkResources = true
-      signingConfig = signingConfigs.getByName("debug")
+      signingConfig = if (hasReleaseSigning) {
+        signingConfigs.getByName("release")
+      } else {
+        signingConfigs.getByName("debug")
+      }
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
   }

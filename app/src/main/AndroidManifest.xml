@@ -9,6 +9,9 @@
     <!-- 系统生物识别验证 -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
+    <!-- 应用内下载更新包后调起系统覆盖安装 -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <!-- 用于本机导入后通过系统原生确认弹窗一键清理原图/原视频 -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
@@ -58,6 +61,16 @@
                 <data android:mimeType="video/*" />
             </intent-filter>
         </activity>
+
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 
 </manifest>

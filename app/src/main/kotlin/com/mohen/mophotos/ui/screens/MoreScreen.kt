@@ -1,7 +1,9 @@
 package com.mohen.mophotos.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,7 +11,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -19,6 +24,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.RestorePage
 import androidx.compose.material.icons.outlined.ScreenLockPortrait
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -31,12 +37,15 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.mohen.mophotos.data.prefs.UserSettings
 import com.mohen.mophotos.lan.LanServerStatus
+import com.mohen.mophotos.update.UpdateUiState
 import com.mohen.mophotos.util.Formatters
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -49,13 +58,16 @@ fun MoreScreen(
     trashedBytes: Long,
     lanStatus: LanServerStatus,
     settings: UserSettings,
+    currentVersionTag: String,
+    updateState: UpdateUiState,
     onOpenLanTransfer: () -> Unit,
     onOpenRecycleBin: () -> Unit,
     onCreateFullBackup: () -> Unit,
     onRestoreFullBackup: () -> Unit,
     onToggleBiometricLock: (Boolean) -> Unit,
     onTogglePreventScreenshot: (Boolean) -> Unit,
-    onToggleDeleteSourceDefault: (Boolean) -> Unit
+    onToggleDeleteSourceDefault: (Boolean) -> Unit,
+    onOpenUpdateSheet: () -> Unit
 ) {
     Scaffold(
         topBar = {
@@ -180,6 +192,93 @@ fun MoreScreen(
                         onCheckedChange = onToggleDeleteSourceDefault
                     )
                 }
+            )
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+            val hasNewUpdate = when (updateState) {
+                is UpdateUiState.Available,
+                is UpdateUiState.Downloading,
+                is UpdateUiState.Verifying,
+                is UpdateUiState.ReadyToInstall -> true
+                is UpdateUiState.Error -> updateState.release != null
+                else -> false
+            }
+
+            ListItem(
+                leadingContent = { Icon(Icons.Outlined.SystemUpdate, contentDescription = null) },
+                headlineContent = { Text("版本与更新") },
+                supportingContent = {
+                    when (updateState) {
+                        is UpdateUiState.Available -> {
+                            Text(
+                                text = "发现新版本 ${updateState.release.tagName}",
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+
+                        is UpdateUiState.Downloading -> {
+                            val pctText = if (updateState.totalBytes > 0L) {
+                                val pct = ((updateState.downloadedBytes.toFloat() / updateState.totalBytes.toFloat()) * 100f)
+                                    .roundToInt()
+                                    .coerceIn(0, 100)
+                                " · $pct%"
+                            } else ""
+                            Text(
+                                text = "正在下载 ${updateState.release.tagName}$pctText",
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+
+                        is UpdateUiState.Verifying -> {
+                            Text(
+                                text = "正在校验安装包…",
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+
+                        is UpdateUiState.ReadyToInstall -> {
+                            Text(
+                                text = "${updateState.release.tagName} 已就绪，点击安装",
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+
+                        is UpdateUiState.Error -> {
+                            if (updateState.release != null) {
+                                Text(
+                                    text = "发现新版本 ${updateState.release.tagName}",
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            } else {
+                                Text("当前版本 $currentVersionTag")
+                            }
+                        }
+
+                        else -> {
+                            Text("当前版本 $currentVersionTag")
+                        }
+                    }
+                },
+                trailingContent = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (hasNewUpdate) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .background(MaterialTheme.colorScheme.primary, CircleShape)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                        }
+                        Icon(
+                            Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                            contentDescription = null
+                        )
+                    }
+                },
+                modifier = Modifier.clickable(onClick = onOpenUpdateSheet)
             )
 
             Spacer(modifier = Modifier.height(24.dp))

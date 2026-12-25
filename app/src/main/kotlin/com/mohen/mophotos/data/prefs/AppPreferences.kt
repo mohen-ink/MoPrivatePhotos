@@ -47,7 +47,8 @@ data class UserSettings(
     val imageVerticalMode: Boolean = false,
     val slideshowIntervalSec: Int = 4,
     val slideshowShuffle: Boolean = false,
-    val videoPlayMode: VideoPlayMode = VideoPlayMode.LIST_LOOP
+    val videoPlayMode: VideoPlayMode = VideoPlayMode.LIST_LOOP,
+    val lastKnownAppVersion: String = ""
 )
 
 class AppPreferences(private val context: Context) {
@@ -62,6 +63,7 @@ class AppPreferences(private val context: Context) {
         val SLIDESHOW_INTERVAL = intPreferencesKey("slideshow_interval_sec")
         val SLIDESHOW_SHUFFLE = booleanPreferencesKey("slideshow_shuffle")
         val VIDEO_PLAY_MODE = stringPreferencesKey("video_play_mode")
+        val LAST_KNOWN_VERSION = stringPreferencesKey("last_known_app_version")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { prefs ->
@@ -79,7 +81,8 @@ class AppPreferences(private val context: Context) {
             slideshowShuffle = prefs[Keys.SLIDESHOW_SHUFFLE] ?: false,
             videoPlayMode = prefs[Keys.VIDEO_PLAY_MODE]?.let {
                 runCatching { VideoPlayMode.valueOf(it) }.getOrNull()
-            } ?: VideoPlayMode.LIST_LOOP
+            } ?: VideoPlayMode.LIST_LOOP,
+            lastKnownAppVersion = prefs[Keys.LAST_KNOWN_VERSION] ?: ""
         )
     }
 
@@ -119,5 +122,9 @@ class AppPreferences(private val context: Context) {
 
     suspend fun setVideoPlayMode(mode: VideoPlayMode) {
         context.dataStore.edit { it[Keys.VIDEO_PLAY_MODE] = mode.name }
+    }
+
+    suspend fun setLastKnownAppVersion(version: String) {
+        context.dataStore.edit { it[Keys.LAST_KNOWN_VERSION] = version }
     }
 }

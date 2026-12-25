@@ -17,6 +17,8 @@ import com.mohen.mophotos.domain.VaultBackupEngine
 import com.mohen.mophotos.domain.VaultImportExportEngine
 import com.mohen.mophotos.lan.LanServerStatus
 import com.mohen.mophotos.lan.LanTransferServer
+import com.mohen.mophotos.update.AppUpdateManager
+import com.mohen.mophotos.update.UpdateUiState
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -60,6 +62,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     val importExportEngine = VaultImportExportEngine(app, repository)
     val backupEngine = VaultBackupEngine(app, repository)
     val lanServer = LanTransferServer(app, repository, importExportEngine, backupEngine)
+    val updateManager = AppUpdateManager(app, viewModelScope)
 
     val loadedSettingsState: StateFlow<UserSettings?> = preferences.settingsFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -90,6 +93,9 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val lanStatusState: StateFlow<LanServerStatus> = lanServer.status
+    val updateState: StateFlow<UpdateUiState> = updateManager.state
+    val updateInstallEventFlow = updateManager.installEventFlow
+    private var handledPostUpdateCheck = false
 
     private val _currentTab = MutableStateFlow(MainTab.TIMELINE)
     val currentTab: StateFlow<MainTab> = _currentTab.asStateFlow()
@@ -419,6 +425,41 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     fun stopLanServer() {
         lanServer.stop()
+    }
+
+    // ---------- 应用内版本检查与覆盖更新 ----------
+
+    fun onAppReadyAndUnlocked(loadedSettings: UserSettings) {
+        if (!handledPostUpdateCheck) {
+            handledPostUpdateCheck = true
+            val currentTag = updateManager.currentTag
+            val prevTag = loadedSettings.lastKnownAppVersion
+            if (prevTag.isNotBlank() && prevTag != currentTag) {
+                showMessage("已更新至 $currentTag")
+            }
+            if (prevTag != currentTag) {
+                viewModelScope.launch {
+                    preferences.setLastKnownAppVersion(currentTag)
+                }
+            }
+        }
+        updateManager.runSilentStartupCheckOnce()
+    }
+
+    fun checkForUpdatesManual() {
+        updateManager.checkForUpdates(silent = false)
+    }
+
+    fun startAppUpdate() {
+        updateManager.startDownloadAndInstall()
+    }
+
+    fun cancelAppUpdateDownload() {
+        updateManager.cancelDownload()
+    }
+
+    fun onInstallPermissionActivityReturned() {
+        updateManager.onUnknownSourcesPermissionResult()
     }
 
     // ---------- 偏好设置 ----------

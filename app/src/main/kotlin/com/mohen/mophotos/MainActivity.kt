@@ -24,6 +24,8 @@ import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -53,6 +55,7 @@ import com.mohen.mophotos.security.VaultSecurityController
 import com.mohen.mophotos.ui.MainTab
 import com.mohen.mophotos.ui.OverlayRoute
 import com.mohen.mophotos.ui.VaultViewModel
+import com.mohen.mophotos.ui.components.AppUpdateBottomSheet
 import com.mohen.mophotos.ui.components.ExportChoiceDialog
 import com.mohen.mophotos.ui.components.FolderPickerDialog
 import com.mohen.mophotos.ui.components.ImportActionBottomSheet
@@ -69,6 +72,9 @@ import com.mohen.mophotos.ui.screens.TimelineScreen
 import com.mohen.mophotos.ui.theme.MoPhotosTheme
 import com.mohen.mophotos.ui.viewer.ImageViewerScreen
 import com.mohen.mophotos.ui.viewer.VideoPlayerScreen
+import com.mohen.mophotos.update.AppUpdateManager
+import com.mohen.mophotos.update.UpdateInstallEvent
+import com.mohen.mophotos.update.UpdateUiState
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -200,6 +206,7 @@ private fun MoPhotosRootApp(
     val tags by viewModel.tagsState.collectAsStateWithLifecycle()
     val activeProgress by viewModel.activeProgressState.collectAsStateWithLifecycle()
     val lanStatus by viewModel.lanStatusState.collectAsStateWithLifecycle()
+    val updateState by viewModel.updateState.collectAsStateWithLifecycle()
 
     val currentTab by viewModel.currentTab.collectAsStateWithLifecycle()
     val currentFolderId by viewModel.currentFolderId.collectAsStateWithLifecycle()
@@ -237,10 +244,14 @@ private fun MoPhotosRootApp(
         }
     }
 
-    // 解锁且安全状态初始化完成后，立即消费待处理的外部应用分享直存请求
-    LaunchedEffect(isSecurityInitialized, isLocked) {
+    // 解锁且安全状态初始化完成后，立即消费待处理的外部应用分享直存请求，并执行启动后版本检测
+    LaunchedEffect(isSecurityInitialized, isLocked, loadedSettings) {
         if (isSecurityInitialized) {
             viewModel.consumePendingSharedUrisIfUnlocked(isLocked)
+            val currentSettings = loadedSettings
+            if (!isLocked && currentSettings != null) {
+                viewModel.onAppReadyAndUnlocked(currentSettings)
+            }
         }
     }
 
@@ -256,10 +267,46 @@ private fun MoPhotosRootApp(
     var importTargetFolderId by remember { mutableStateOf<Long?>(null) }
     var showImportSheet by remember { mutableStateOf(false) }
     var showSortSheet by remember { mutableStateOf(false) }
+    var showUpdateSheet by remember { mutableStateOf(false) }
     var movingMediaIds by remember { mutableStateOf<List<Long>?>(null) }
     var taggingMediaIds by remember { mutableStateOf<List<Long>?>(null) }
     var exportingMediaIds by remember { mutableStateOf<List<Long>?>(null) }
     var pendingTreeAction by remember { mutableStateOf<ExternalTreeAction?>(null) }
+
+    // 未知来源安装授权返回后自动继续调起安装
+    val unknownSourcesLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        viewModel.onInstallPermissionActivityReturned()
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.updateInstallEventFlow.collect { event ->
+            when (event) {
+                is UpdateInstallEvent.RequestUnknownSourcesPermission -> {
+                    securityController.markLaunchingSystemPicker()
+                    runCatching {
+                        unknownSourcesLauncher.launch(
+                            AppUpdateManager.buildUnknownSourcesSettingsIntent(activity)
+                        )
+                    }.onFailure {
+                        viewModel.showMessage("无法打开安装权限设置")
+                    }
+                }
+
+                is UpdateInstallEvent.LaunchPackageInstaller -> {
+                    securityController.markLaunchingSystemPicker()
+                    runCatching {
+                        activity.startActivity(
+                            AppUpdateManager.buildInstallApkIntent(activity, event.apkFile)
+                        )
+                    }.onFailure {
+                        viewModel.showMessage("无法调起系统安装器")
+                    }
+                }
+            }
+        }
+    }
 
     // 系统原生一键删除原图弹窗
     val deleteSourceLauncher = rememberLauncherForActivityResult(
@@ -391,10 +438,28 @@ private fun MoPhotosRootApp(
                         icon = { Icon(Icons.AutoMirrored.Outlined.Label, contentDescription = null) },
                         label = { Text(MainTab.TAGS.label) }
                     )
+                    val hasNewUpdate = when (updateState) {
+                        is UpdateUiState.Available,
+                        is UpdateUiState.Downloading,
+                        is UpdateUiState.Verifying,
+                        is UpdateUiState.ReadyToInstall -> true
+                        is UpdateUiState.Error -> (updateState as UpdateUiState.Error).release != null
+                        else -> false
+                    }
                     NavigationBarItem(
                         selected = currentTab == MainTab.MORE,
                         onClick = { viewModel.selectTab(MainTab.MORE) },
-                        icon = { Icon(Icons.Outlined.MoreHoriz, contentDescription = null) },
+                        icon = {
+                            BadgedBox(
+                                badge = {
+                                    if (hasNewUpdate) {
+                                        Badge()
+                                    }
+                                }
+                            ) {
+                                Icon(Icons.Outlined.MoreHoriz, contentDescription = null)
+                            }
+                        },
                         label = { Text(MainTab.MORE.label) }
                     )
                 }
@@ -506,6 +571,8 @@ private fun MoPhotosRootApp(
                             trashedBytes = trashBytes,
                             lanStatus = lanStatus,
                             settings = settings,
+                            currentVersionTag = viewModel.updateManager.currentTag,
+                            updateState = updateState,
                             onOpenLanTransfer = { viewModel.openOverlay(OverlayRoute.LanTransfer) },
                             onOpenRecycleBin = { viewModel.openOverlay(OverlayRoute.RecycleBin) },
                             onCreateFullBackup = {
@@ -535,7 +602,13 @@ private fun MoPhotosRootApp(
                                 }
                             },
                             onTogglePreventScreenshot = viewModel::setPreventScreenshot,
-                            onToggleDeleteSourceDefault = viewModel::setDeleteSourceAfterImport
+                            onToggleDeleteSourceDefault = viewModel::setDeleteSourceAfterImport,
+                            onOpenUpdateSheet = {
+                                showUpdateSheet = true
+                                if (updateState is UpdateUiState.Idle || updateState is UpdateUiState.UpToDate) {
+                                    viewModel.checkForUpdatesManual()
+                                }
+                            }
                         )
                     }
                 }
@@ -657,6 +730,27 @@ private fun MoPhotosRootApp(
                 onSelectSort = viewModel::setSort,
                 onColumnsChange = viewModel::setGridColumns,
                 onDismiss = { showSortSheet = false }
+            )
+        }
+
+        if (showUpdateSheet) {
+            AppUpdateBottomSheet(
+                state = updateState,
+                currentTag = viewModel.updateManager.currentTag,
+                onStartUpdate = viewModel::startAppUpdate,
+                onCancelDownload = viewModel::cancelAppUpdateDownload,
+                onRetryCheck = viewModel::checkForUpdatesManual,
+                onRequestInstallPermission = {
+                    securityController.markLaunchingSystemPicker()
+                    runCatching {
+                        unknownSourcesLauncher.launch(
+                            AppUpdateManager.buildUnknownSourcesSettingsIntent(activity)
+                        )
+                    }.onFailure {
+                        viewModel.showMessage("无法打开安装权限设置")
+                    }
+                },
+                onDismiss = { showUpdateSheet = false }
             )
         }
 
