@@ -1,0 +1,36 @@
+# Gradle & Kotlin build caches
+.gradle/
+.kotlin/
+build/
+**/build/
+
+# Local environment & signing keys
+local.properties
+keystore.properties
+*.jks
+*.keystore
+
+# Compiled binaries & packages
+*.apk
+*.ap_
+*.aab
+*.dex
+*.class
+
+# Keep Gradle Wrapper jar tracked
+!gradle/wrapper/gradle-wrapper.jar
+
+# Android Studio / IntelliJ / Editor files
+*.iml
+.idea/
+.vscode/
+.navigation/
+captures/
+.externalNativeBuild/
+.cxx/
+*.hprof
+*.log
+
+# macOS
+.DS_Store
+._*

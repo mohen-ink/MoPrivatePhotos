@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 低调相册山水与光影太阳几何图标 -->
+    <path
+        android:fillColor="#3338BDF8"
+        android:pathData="M34,30h40c6.6,0 12,5.4 12,12v24c0,6.6 -5.4,12 -12,12H34c-6.6,0 -12,-5.4 -12,-12V42C22,35.4 27.4,30 34,30z" />
+    <path
+        android:fillColor="#FFFBBF24"
+        android:pathData="M65,44m-5.5,0a5.5,5.5 0,1 1,11 0a5.5,5.5 0,1 1,-11 0" />
+    <path
+        android:fillColor="#FF38BDF8"
+        android:pathData="M26,68L43,49c1.6,-1.8 4.4,-1.8 6,0l12,13.5l7,-7.5c1.6,-1.7 4.3,-1.7 5.9,0L82,64v4c0,4.4 -3.6,8 -8,8H34c-4.4,0 -8,-3.6 -8,-8z" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M34,31h40c6.1,0 11,4.9 11,11v24c0,6.1 -4.9,11 -11,11H34c-6.1,0 -11,-4.9 -11,-11V42C23,35.9 27.9,31 34,31z"
+        android:strokeWidth="2.4"
+        android:strokeColor="#E6F8FAFC" />
+</vector>
