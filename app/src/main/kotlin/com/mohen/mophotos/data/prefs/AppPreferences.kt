@@ -48,7 +48,9 @@ data class UserSettings(
     val slideshowIntervalSec: Int = 4,
     val slideshowShuffle: Boolean = false,
     val videoPlayMode: VideoPlayMode = VideoPlayMode.LIST_LOOP,
-    val lastKnownAppVersion: String = ""
+    val lastKnownAppVersion: String = "",
+    val calculatorDisguiseEnabled: Boolean = false,
+    val calculatorSecretPin: String = ""
 )
 
 class AppPreferences(private val context: Context) {
@@ -64,6 +66,8 @@ class AppPreferences(private val context: Context) {
         val SLIDESHOW_SHUFFLE = booleanPreferencesKey("slideshow_shuffle")
         val VIDEO_PLAY_MODE = stringPreferencesKey("video_play_mode")
         val LAST_KNOWN_VERSION = stringPreferencesKey("last_known_app_version")
+        val CALCULATOR_DISGUISE = booleanPreferencesKey("calculator_disguise_enabled")
+        val CALCULATOR_PIN = stringPreferencesKey("calculator_secret_pin")
     }
 
     val settingsFlow: Flow<UserSettings> = context.dataStore.data.map { prefs ->
@@ -82,7 +86,9 @@ class AppPreferences(private val context: Context) {
             videoPlayMode = prefs[Keys.VIDEO_PLAY_MODE]?.let {
                 runCatching { VideoPlayMode.valueOf(it) }.getOrNull()
             } ?: VideoPlayMode.LIST_LOOP,
-            lastKnownAppVersion = prefs[Keys.LAST_KNOWN_VERSION] ?: ""
+            lastKnownAppVersion = prefs[Keys.LAST_KNOWN_VERSION] ?: "",
+            calculatorDisguiseEnabled = prefs[Keys.CALCULATOR_DISGUISE] ?: false,
+            calculatorSecretPin = prefs[Keys.CALCULATOR_PIN] ?: ""
         )
     }
 
@@ -126,5 +132,14 @@ class AppPreferences(private val context: Context) {
 
     suspend fun setLastKnownAppVersion(version: String) {
         context.dataStore.edit { it[Keys.LAST_KNOWN_VERSION] = version }
+    }
+
+    suspend fun setCalculatorDisguise(enabled: Boolean, pin: String? = null) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.CALCULATOR_DISGUISE] = enabled
+            if (!pin.isNullOrBlank()) {
+                prefs[Keys.CALCULATOR_PIN] = pin
+            }
+        }
     }
 }

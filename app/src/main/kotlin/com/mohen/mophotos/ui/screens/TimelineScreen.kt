@@ -117,7 +117,7 @@ fun TimelineScreen(
                 )
             } else {
                 TopAppBar(
-                    title = { Text("拾光影集") },
+                    title = { Text("MoPhotos") },
                     actions = {
                         if (videoItems.isNotEmpty()) {
                             IconButton(onClick = { onPlayVideosInList(videoItems, true) }) {

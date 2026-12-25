@@ -56,6 +56,8 @@ import com.mohen.mophotos.ui.MainTab
 import com.mohen.mophotos.ui.OverlayRoute
 import com.mohen.mophotos.ui.VaultViewModel
 import com.mohen.mophotos.ui.components.AppUpdateBottomSheet
+import com.mohen.mophotos.ui.components.CalculatorDecoyOverlay
+import com.mohen.mophotos.ui.components.CalculatorPinSetupDialog
 import com.mohen.mophotos.ui.components.ExportChoiceDialog
 import com.mohen.mophotos.ui.components.FolderPickerDialog
 import com.mohen.mophotos.ui.components.ImportActionBottomSheet
@@ -103,12 +105,20 @@ class MainActivity : FragmentActivity() {
 
         setContent {
             val isDark = isSystemInDarkTheme()
+            val loadedSettings by viewModel.loadedSettingsState.collectAsStateWithLifecycle()
+            val disguiseActive = loadedSettings?.let {
+                it.calculatorDisguiseEnabled && it.calculatorSecretPin.isNotBlank()
+            } == true
             MoPhotosTheme(darkTheme = isDark) {
                 val backgroundArgb = MaterialTheme.colorScheme.background.toArgb()
-                LaunchedEffect(backgroundArgb) {
+                LaunchedEffect(backgroundArgb, disguiseActive) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        val label = getString(
+                            if (disguiseActive) R.string.calculator_app_name else R.string.app_name
+                        )
                         setTaskDescription(
                             ActivityManager.TaskDescription.Builder()
+                                .setLabel(label)
                                 .setPrimaryColor(backgroundArgb)
                                 .setBackgroundColor(backgroundArgb)
                                 .build()
@@ -135,7 +145,9 @@ class MainActivity : FragmentActivity() {
         extractSharedUrisFromIntent(intent).takeIf { it.isNotEmpty() }?.let { uris ->
             viewModel.enqueueSharedUris(uris)
             viewModel.consumePendingSharedUrisIfUnlocked(
-                !securityController.isInitialized.value || securityController.isLocked.value
+                !securityController.isInitialized.value ||
+                    securityController.isCalculatorLocked.value ||
+                    securityController.isLocked.value
             )
         }
     }
@@ -214,6 +226,7 @@ private fun MoPhotosRootApp(
     val overlayRoute by viewModel.overlayRoute.collectAsStateWithLifecycle()
 
     val isSecurityInitialized by securityController.isInitialized.collectAsStateWithLifecycle()
+    val isCalculatorLocked by securityController.isCalculatorLocked.collectAsStateWithLifecycle()
     val isLocked by securityController.isLocked.collectAsStateWithLifecycle()
     val isInBackgroundShield by securityController.isInBackgroundShield.collectAsStateWithLifecycle()
 
@@ -221,9 +234,17 @@ private fun MoPhotosRootApp(
     val isDarkViewer = overlayRoute is OverlayRoute.VideoViewer || overlayRoute is OverlayRoute.ImageViewer
     val rootView = LocalView.current
 
-    // 同步状态栏与导航栏图标明暗色（进入纯黑看图/播放视频时切换为浅色系统栏图标）
-    LaunchedEffect(isDarkTheme, isDarkViewer, isLocked, isInBackgroundShield, isSecurityInitialized) {
-        val useDarkSurface = isDarkTheme || (isDarkViewer && isSecurityInitialized && !isLocked && !isInBackgroundShield)
+    // 同步状态栏与导航栏图标明暗色（进入纯黑看图/播放视频且未锁定时切换为浅色系统栏图标）
+    LaunchedEffect(
+        isDarkTheme,
+        isDarkViewer,
+        isCalculatorLocked,
+        isLocked,
+        isInBackgroundShield,
+        isSecurityInitialized
+    ) {
+        val useDarkSurface = isDarkTheme ||
+            (isDarkViewer && isSecurityInitialized && !isCalculatorLocked && !isLocked && !isInBackgroundShield)
         val controller = WindowCompat.getInsetsController(activity.window, rootView)
         controller.isAppearanceLightStatusBars = !useDarkSurface
         controller.isAppearanceLightNavigationBars = !useDarkSurface
@@ -231,25 +252,36 @@ private fun MoPhotosRootApp(
 
     val snackbarHostState = remember { SnackbarHostState() }
 
-    // 等待 DataStore 真实设置加载完成后再同步防截屏与生物识别锁，避免默认 false 抢跑导致冷启动不触发锁
-    LaunchedEffect(loadedSettings?.biometricLockEnabled, loadedSettings?.preventScreenshot) {
+    // 等待 DataStore 真实设置加载完成后再同步防截屏、计算器伪装与生物识别锁
+    LaunchedEffect(
+        loadedSettings?.biometricLockEnabled,
+        loadedSettings?.preventScreenshot,
+        loadedSettings?.calculatorDisguiseEnabled,
+        loadedSettings?.calculatorSecretPin
+    ) {
         val current = loadedSettings ?: return@LaunchedEffect
         securityController.syncSettings(
             activity = activity,
             biometricLockEnabled = current.biometricLockEnabled,
-            preventScreenshot = current.preventScreenshot
+            preventScreenshot = current.preventScreenshot,
+            calculatorDisguiseEnabled = current.calculatorDisguiseEnabled,
+            hasCalculatorPin = current.calculatorSecretPin.isNotBlank()
         )
-        if (securityController.isLocked.value && activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+        if (!securityController.isCalculatorLocked.value &&
+            securityController.isLocked.value &&
+            activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        ) {
             securityController.requestUnlock(activity)
         }
     }
 
     // 解锁且安全状态初始化完成后，立即消费待处理的外部应用分享直存请求，并执行启动后版本检测
-    LaunchedEffect(isSecurityInitialized, isLocked, loadedSettings) {
+    LaunchedEffect(isSecurityInitialized, isCalculatorLocked, isLocked, loadedSettings) {
         if (isSecurityInitialized) {
-            viewModel.consumePendingSharedUrisIfUnlocked(isLocked)
+            val anyLocked = isCalculatorLocked || isLocked
+            viewModel.consumePendingSharedUrisIfUnlocked(anyLocked)
             val currentSettings = loadedSettings
-            if (!isLocked && currentSettings != null) {
+            if (!anyLocked && currentSettings != null) {
                 viewModel.onAppReadyAndUnlocked(currentSettings)
             }
         }
@@ -268,6 +300,7 @@ private fun MoPhotosRootApp(
     var showImportSheet by remember { mutableStateOf(false) }
     var showSortSheet by remember { mutableStateOf(false) }
     var showUpdateSheet by remember { mutableStateOf(false) }
+    var calculatorPinEditingExisting by remember { mutableStateOf<Boolean?>(null) }
     var movingMediaIds by remember { mutableStateOf<List<Long>?>(null) }
     var taggingMediaIds by remember { mutableStateOf<List<Long>?>(null) }
     var exportingMediaIds by remember { mutableStateOf<List<Long>?>(null) }
@@ -578,7 +611,7 @@ private fun MoPhotosRootApp(
                             onCreateFullBackup = {
                                 val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
                                 securityController.markLaunchingSystemPicker()
-                                createBackupLauncher.launch("拾光影集备份_$stamp.zip")
+                                createBackupLauncher.launch("MoPhotos_备份_$stamp.zip")
                             },
                             onRestoreFullBackup = {
                                 securityController.markLaunchingSystemPicker()
@@ -600,6 +633,16 @@ private fun MoPhotosRootApp(
                                 } else {
                                     viewModel.setBiometricLockEnabled(false)
                                 }
+                            },
+                            onToggleCalculatorDisguise = { enable ->
+                                if (enable) {
+                                    calculatorPinEditingExisting = false
+                                } else {
+                                    viewModel.disableCalculatorDisguise()
+                                }
+                            },
+                            onEditCalculatorPin = {
+                                calculatorPinEditingExisting = true
                             },
                             onTogglePreventScreenshot = viewModel::setPreventScreenshot,
                             onToggleDeleteSourceDefault = viewModel::setDeleteSourceAfterImport,
@@ -807,8 +850,35 @@ private fun MoPhotosRootApp(
             )
         }
 
-        // 最顶层：隐私防窥遮罩与系统生物识别解锁界面（设置尚未加载完成时先显示遮罩防闪屏）
-        if (!isSecurityInitialized || isLocked || isInBackgroundShield) {
+        calculatorPinEditingExisting?.let { isModifying ->
+            CalculatorPinSetupDialog(
+                isModifyingExisting = isModifying,
+                initialPin = if (isModifying) settings.calculatorSecretPin else "",
+                onConfirmPin = { newPin ->
+                    calculatorPinEditingExisting = null
+                    if (isModifying) {
+                        viewModel.updateCalculatorPin(newPin)
+                    } else {
+                        viewModel.enableCalculatorDisguise(newPin)
+                    }
+                },
+                onDismiss = { calculatorPinEditingExisting = null }
+            )
+        }
+
+        // 最顶层：计算器伪装层 / 隐私防窥遮罩与系统生物识别解锁界面
+        if (!isSecurityInitialized) {
+            PrivacyLockOverlay(
+                isLocked = false,
+                onUnlockClick = {}
+            )
+        } else if (isCalculatorLocked) {
+            CalculatorDecoyOverlay(
+                secretPin = settings.calculatorSecretPin,
+                onSecretPinMatched = { securityController.unlockCalculatorDecoy(activity) },
+                onExitApp = { activity.moveTaskToBack(true) }
+            )
+        } else if (isLocked || isInBackgroundShield) {
             PrivacyLockOverlay(
                 isLocked = isLocked,
                 onUnlockClick = { securityController.requestUnlock(activity) }

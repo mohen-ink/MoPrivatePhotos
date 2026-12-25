@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">拾光影集</string>
-    <string name="share_import_label">存入拾光影集</string>
+    <string name="app_name">MoPhotos</string>
+    <string name="calculator_app_name">计算器</string>
+    <string name="share_import_label">存入 MoPhotos</string>
 </resources>

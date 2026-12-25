@@ -468,6 +468,27 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { preferences.setBiometricLockEnabled(enabled) }
     }
 
+    fun enableCalculatorDisguise(pin: String) {
+        viewModelScope.launch {
+            preferences.setCalculatorDisguise(enabled = true, pin = pin)
+            showMessage("已开启计算器伪装，返回桌面后生效")
+        }
+    }
+
+    fun updateCalculatorPin(pin: String) {
+        viewModelScope.launch {
+            preferences.setCalculatorDisguise(enabled = true, pin = pin)
+            showMessage("计算器解锁密码已更新")
+        }
+    }
+
+    fun disableCalculatorDisguise() {
+        viewModelScope.launch {
+            preferences.setCalculatorDisguise(enabled = false)
+            showMessage("已恢复 MoPhotos 图标，桌面即将刷新")
+        }
+    }
+
     fun setPreventScreenshot(enabled: Boolean) {
         viewModelScope.launch { preferences.setPreventScreenshot(enabled) }
     }

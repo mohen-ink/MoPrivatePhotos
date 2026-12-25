@@ -555,7 +555,7 @@ class VaultImportExportEngine(
     // ==================== 导出功能（相册 & 外部文件夹 / U 盘） ====================
 
     /**
-     * 将选中的图片/视频导出回系统相册（Pictures/拾光影集 或 Movies/拾光影集）。
+     * 将选中的图片/视频导出回系统相册（Pictures/MoPhotos 或 Movies/MoPhotos）。
      */
     suspend fun exportItemsToSystemGallery(mediaIds: List<Long>): Int = withContext(Dispatchers.IO) {
         val items = dao.getMediaByIds(mediaIds)
@@ -580,9 +580,9 @@ class VaultImportExportEngine(
                 MediaStore.Images.Media.EXTERNAL_CONTENT_URI
             }
             val relDir = if (item.isVideo) {
-                "${Environment.DIRECTORY_MOVIES}/拾光影集"
+                "${Environment.DIRECTORY_MOVIES}/MoPhotos"
             } else {
-                "${Environment.DIRECTORY_PICTURES}/拾光影集"
+                "${Environment.DIRECTORY_PICTURES}/MoPhotos"
             }
 
             val values = ContentValues().apply {

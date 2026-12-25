@@ -600,7 +600,7 @@ class LanTransferServer(
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>拾光影集 · 局域网传输</title>
+<title>MoPhotos · 局域网传输</title>
 <style>
   :root { color-scheme: light dark; --bg:#0f172a; --card:#1e293b; --text:#f8fafc; --muted:#94a3b8; --accent:#38bdf8; --border:#334155; }
   @media (prefers-color-scheme: light) {
@@ -632,7 +632,7 @@ class LanTransferServer(
 <body>
 <div class="wrap">
   <div id="authBox" class="card">
-    <div class="title" style="margin-bottom:8px;">拾光影集</div>
+    <div class="title" style="margin-bottom:8px;">MoPhotos</div>
     <p style="color:var(--muted);font-size:14px;margin-bottom:18px;">请输入手机页面显示的 4 位访问码</p>
     <div style="display:flex;gap:8px;justify-content:center;">
       <input id="pinInput" type="text" maxlength="4" placeholder="4位访问码" style="width:140px;text-align:center;font-size:18px;letter-spacing:4px;">
@@ -643,7 +643,7 @@ class LanTransferServer(
 
   <div id="mainApp" class="hidden">
     <div class="header">
-      <div class="title">拾光影集 · 局域网传输</div>
+      <div class="title">MoPhotos · 局域网传输</div>
       <div style="display:flex;gap:10px;">
         <button class="btn secondary" onclick="loadMedia()">刷新列表</button>
         <a id="backupLink" class="btn" href="/api/backup.zip">下载完整备份 (.zip)</a>

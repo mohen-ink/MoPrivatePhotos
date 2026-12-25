@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Backup
+import androidx.compose.material.icons.outlined.Calculate
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.RestorePage
@@ -65,6 +66,8 @@ fun MoreScreen(
     onCreateFullBackup: () -> Unit,
     onRestoreFullBackup: () -> Unit,
     onToggleBiometricLock: (Boolean) -> Unit,
+    onToggleCalculatorDisguise: (Boolean) -> Unit,
+    onEditCalculatorPin: () -> Unit,
     onTogglePreventScreenshot: (Boolean) -> Unit,
     onToggleDeleteSourceDefault: (Boolean) -> Unit,
     onOpenUpdateSheet: () -> Unit
@@ -162,6 +165,25 @@ fun MoreScreen(
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
             // 隐私与偏好开关（不堆砌冗余解释小字）
+            ListItem(
+                leadingContent = { Icon(Icons.Outlined.Calculate, contentDescription = null) },
+                headlineContent = { Text("计算器伪装") },
+                supportingContent = if (settings.calculatorDisguiseEnabled) {
+                    { Text("已开启 · 点击可修改解锁密码") }
+                } else null,
+                trailingContent = {
+                    Switch(
+                        checked = settings.calculatorDisguiseEnabled,
+                        onCheckedChange = onToggleCalculatorDisguise
+                    )
+                },
+                modifier = if (settings.calculatorDisguiseEnabled) {
+                    Modifier.clickable(onClick = onEditCalculatorPin)
+                } else {
+                    Modifier
+                }
+            )
+
             ListItem(
                 leadingContent = { Icon(Icons.Outlined.Fingerprint, contentDescription = null) },
                 headlineContent = { Text("指纹与锁屏验证") },

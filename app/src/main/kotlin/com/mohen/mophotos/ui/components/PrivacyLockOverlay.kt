@@ -63,7 +63,7 @@ fun PrivacyLockOverlay(
                 }
                 Spacer(modifier = Modifier.height(20.dp))
                 Text(
-                    text = "拾光影集已锁定",
+                    text = "MoPhotos 已锁定",
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onBackground
                 )
