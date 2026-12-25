@@ -1,6 +1,7 @@
 package com.mohen.mophotos
 
 import android.Manifest
+import android.app.ActivityManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -13,8 +14,10 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Label
@@ -38,7 +41,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -89,7 +96,19 @@ class MainActivity : FragmentActivity() {
         }
 
         setContent {
-            MoPhotosTheme {
+            val isDark = isSystemInDarkTheme()
+            MoPhotosTheme(darkTheme = isDark) {
+                val backgroundArgb = MaterialTheme.colorScheme.background.toArgb()
+                LaunchedEffect(backgroundArgb) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        setTaskDescription(
+                            ActivityManager.TaskDescription.Builder()
+                                .setPrimaryColor(backgroundArgb)
+                                .setBackgroundColor(backgroundArgb)
+                                .build()
+                        )
+                    }
+                }
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
@@ -190,6 +209,18 @@ private fun MoPhotosRootApp(
     val isSecurityInitialized by securityController.isInitialized.collectAsStateWithLifecycle()
     val isLocked by securityController.isLocked.collectAsStateWithLifecycle()
     val isInBackgroundShield by securityController.isInBackgroundShield.collectAsStateWithLifecycle()
+
+    val isDarkTheme = isSystemInDarkTheme()
+    val isDarkViewer = overlayRoute is OverlayRoute.VideoViewer || overlayRoute is OverlayRoute.ImageViewer
+    val rootView = LocalView.current
+
+    // 同步状态栏与导航栏图标明暗色（进入纯黑看图/播放视频时切换为浅色系统栏图标）
+    LaunchedEffect(isDarkTheme, isDarkViewer, isLocked, isInBackgroundShield, isSecurityInitialized) {
+        val useDarkSurface = isDarkTheme || (isDarkViewer && isSecurityInitialized && !isLocked && !isInBackgroundShield)
+        val controller = WindowCompat.getInsetsController(activity.window, rootView)
+        controller.isAppearanceLightStatusBars = !useDarkSurface
+        controller.isAppearanceLightNavigationBars = !useDarkSurface
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -340,7 +371,6 @@ private fun MoPhotosRootApp(
     Box(modifier = Modifier.fillMaxSize()) {
         // 主界面与底部四栏导航
         Scaffold(
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             bottomBar = {
                 NavigationBar {
                     NavigationBarItem(
@@ -585,6 +615,20 @@ private fun MoPhotosRootApp(
                 )
             }
         }
+
+        // 全局轻量提示：渲染在所有全屏子页面之上，确保局域网传输、回收站和观看器内提示始终可见
+        val snackbarBottomPadding = when (overlayRoute) {
+            OverlayRoute.None -> 84.dp
+            OverlayRoute.LanTransfer, OverlayRoute.RecycleBin -> 12.dp
+            is OverlayRoute.ImageViewer, is OverlayRoute.VideoViewer -> 84.dp
+        }
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = snackbarBottomPadding)
+        )
 
         // 全局弹窗：导入菜单、排序菜单、移动目录、打标签、导出方式
         if (showImportSheet) {

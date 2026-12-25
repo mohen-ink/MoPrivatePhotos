@@ -9,8 +9,10 @@ import android.provider.Settings
 import android.view.TextureView
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -21,16 +23,25 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -113,6 +124,7 @@ private enum class DragGestureType {
     ZOOM_PAN
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VideoPlayerScreen(
     playlist: List<MediaItemWithTags>,
@@ -530,36 +542,6 @@ fun VideoPlayerScreen(
             )
         }
 
-        // 长按 2.0x 倍速提示胶囊
-        AnimatedVisibility(
-            visible = isLongPressBoost,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .statusBarsPadding()
-                .padding(top = 18.dp)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = Color.Black.copy(alpha = 0.72f)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.FastForward,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("2.0x 倍速播放中", color = Color.White, style = MaterialTheme.typography.labelLarge)
-                }
-            }
-        }
-
         // 画面放大时提供一键还原胶囊
         if (videoScale > 1.05f && showControls) {
             Surface(
@@ -630,7 +612,7 @@ fun VideoPlayerScreen(
             modifier = Modifier.fillMaxSize()
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-                // 顶部栏
+                // 顶部栏（兼顾状态栏与摄像头挖孔区域）
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -641,7 +623,11 @@ fun VideoPlayerScreen(
                                 listOf(Color.Black.copy(alpha = 0.78f), Color.Transparent)
                             )
                         )
-                        .statusBarsPadding()
+                        .windowInsetsPadding(
+                            WindowInsets.statusBars
+                                .union(WindowInsets.displayCutout)
+                                .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                        )
                         .padding(horizontal = 8.dp, vertical = 8.dp)
                 ) {
                     IconButton(onClick = {
@@ -718,7 +704,11 @@ fun VideoPlayerScreen(
                                 listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))
                             )
                         )
-                        .navigationBarsPadding()
+                        .windowInsetsPadding(
+                            WindowInsets.navigationBars
+                                .union(WindowInsets.displayCutout)
+                                .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                        )
                         .padding(horizontal = 16.dp, vertical = 10.dp)
                 ) {
                     // 进度条
@@ -908,6 +898,44 @@ fun VideoPlayerScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+
+        // 长按 2.0x 倍速提示胶囊：始终避开摄像头挖孔与状态栏区域，并在显示顶部控制栏时顺延到控制栏下方
+        val safeTopPadding = WindowInsets.statusBarsIgnoringVisibility
+            .union(WindowInsets.displayCutout)
+            .asPaddingValues()
+            .calculateTopPadding()
+        val boostPillExtraTop by animateDpAsState(
+            targetValue = if (showControls) 72.dp else 18.dp,
+            label = "boostPillExtraTop"
+        )
+        AnimatedVisibility(
+            visible = isLongPressBoost,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = safeTopPadding + boostPillExtraTop)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = Color(0xFF1A1D24).copy(alpha = 0.86f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.FastForward,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("2.0x 倍速播放中", color = Color.White, style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
